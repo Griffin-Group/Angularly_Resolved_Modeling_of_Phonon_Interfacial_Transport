@@ -40,7 +40,7 @@ _RC = {"figure.dpi": 300, "font.size": 18, "savefig.bbox": "tight", "font.family
 # resolution-independent. Raster PNG output is one uncomment away in ``_savefig``
 # (kept, not deleted, so flipping back is trivial). Set _FIG_EXT = "png" to make
 # raster the default again. (Sean directive 2026-06-05.)
-_FIG_EXT = "png"
+_FIG_EXT = "pdf"
 
 # Temperatures (K) for the thermal-occupation overlay in Fig. 2b.
 _OVERLAY_TEMPS = (0.05, 0.5, 5.0)
@@ -411,13 +411,13 @@ def figureS5(element_a, element_b, elemental_data, freqs_THz=(0.1, 0.7, 1.1),
         for i, f_THz in enumerate(freqs_THz):
             ax.loglog(x_b, mfp_um[i], color=colors[i % len(colors)],
                       label=rf"$\nu_p = {f_THz * 1e3:.0f}\,\mathrm{{GHz}}$")
-        ax.set_title(rf"MFP vs concentration | $n_{{aly}} = {n_aly}$")
+    #    ax.set_title(rf"MFP vs concentration")
         ax.set_xlabel(rf"$x$ in ${sym_a}_{{1-x}}{sym_b}_x$")
         ax.set_ylabel(r"Mean free path ($\mu$m)")
         ax.legend()
         ax.grid(True, which="both", linestyle="--", linewidth=0.5)
         fig.tight_layout()
-        _savefig(fig, outdir, "figS4_mfp_composition")
+        _savefig(fig, outdir, "figS5_mfp_composition")
         plt.show() if show else plt.close(fig)
     return {"x_b": x_b, "mfp_um": mfp_um, "min_x_a": min_x_a, "min_x_b": min_x_b}
 
@@ -431,7 +431,7 @@ def figureS6(x_max=15.0, outdir=None, show=False):
     with rc_context(rc={**_RC, "font.size": 14}):
         fig, ax1 = plt.subplots(figsize=(7, 5))
         ax1.plot(x, integrand, color="blue", lw=2)
-        ax1.set_xlabel(r"$x = h\nu / (k_B T_q)$")
+        ax1.set_xlabel(r"$x = h\nu_{p} / (k_B T_q)$")
         ax1.set_ylabel(r"$\frac{x^4 e^x}{(e^x-1)^2}$", color="blue")
         ax1.tick_params(axis="y", labelcolor="blue")
         ax2 = ax1.twinx()
@@ -440,7 +440,7 @@ def figureS6(x_max=15.0, outdir=None, show=False):
         ax2.tick_params(axis="y", labelcolor="red")
         ax1.grid(alpha=0.3)
         fig.tight_layout()
-        _savefig(fig, outdir, "figS5_debye_integrand")
+        _savefig(fig, outdir, "figS6_debye_integrand")
         plt.show() if show else plt.close(fig)
     return {"x": x, "integrand": integrand, "cumulative": cumulative}
 
@@ -508,7 +508,7 @@ def figureS7(database, alloys, L_um_list, group_size=4, outdir=None, show=False)
         fig.legend(length_handles, [rf"$L={L}\,\mu$m" for L in L_um_list],
                    loc="center", bbox_to_anchor = (0.5, -0.025), ncol=len(L_um_list), frameon=False)
         fig.tight_layout()
-        _savefig(fig, outdir, "figS6_alloy_survey")
+        _savefig(fig, outdir, "figS7_alloy_survey")
         plt.show() if show else plt.close(fig)
 
 
@@ -556,9 +556,9 @@ def figureS8(tau, fluxes, quantities=("F_u", "F_d", "F_s", "reflectance", "trans
         ax.set_ylim(1e-3, 10)
         ax.set_xlabel(r"$\tau_p$")
         ax.set_ylabel(r"Component fluxes ($F_s, F_u, F_d$)")
-        ax.set_title("Different fluxes vs acoustic thickness\n"
-                     rf"($F_i=\pi$, g={g}, $\sigma_p$={ssa})")
+    #    ax.set_title("Different fluxes vs acoustic thickness\n"
+    #                 rf"($F_i=\pi$, g={g}, $\sigma_p$={ssa})")
         ax.grid()
         fig.tight_layout()
-        _savefig(fig, outdir, "figS7_fluxes")
+        _savefig(fig, outdir, "figS8_fluxes")
         plt.show() if show else plt.close(fig)
