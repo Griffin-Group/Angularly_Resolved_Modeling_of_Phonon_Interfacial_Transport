@@ -212,7 +212,8 @@ def flux_vs_thickness(tau, mu0_values=(1.0, 0.1), ssa=0.999999, leg_coeffs=None)
 
 
 def alloy_transmittance_database(alloy_list, elemental_data, L_um_list,
-                                 ssa=0.5, mu0=1.0, n_aly=2.00, leg_coeffs=None):
+                                 ssa=0.5, mu0=1.0, n_aly=2.00, leg_coeffs=None,
+                                 per_atom=True):
     """Transmittance spectra for many alloys at several thicknesses (Fig. S6).
 
     For each alloy the minimum-MFP composition is found (BvK + Tamura), the
@@ -235,6 +236,9 @@ def alloy_transmittance_database(alloy_list, elemental_data, L_um_list,
         Tamura frequency exponent (2.00 for this survey).
     leg_coeffs : ndarray, optional
         Phase-function coefficients; default Henyey-Greenstein.
+    per_atom : bool
+        Per-atom Tamura normalization on the BvK branch (default; see
+        ``scattering.alloy_lifetime``). False reproduces the pre-2026-11 figures.
 
     Returns
     -------
@@ -251,7 +255,7 @@ def alloy_transmittance_database(alloy_list, elemental_data, L_um_list,
         if element_a == element_b:
             continue
         omega, _tau_life, mfp, min_x_a, min_x_b = scattering.alloy_mfp_min_composition(
-            element_a, element_b, elemental_data, n_aly=n_aly)
+            element_a, element_b, elemental_data, n_aly=n_aly, per_atom=per_atom)
         out[alloy] = {"min_x_a": min_x_a, "min_x_b": min_x_b}
 
         for L_um in L_um_list:

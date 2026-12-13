@@ -1,18 +1,33 @@
-## Tamura mass-difference scattering
+# Phonon Filters for Quantum Sensing and Qubits
 
- In this mechanism, random mass substitution in the SiGe alloy scatters phonons at a rate
+Reproducible calculations and figures for
 
-$$\[
-\tau_{\mathrm{md}}^{-1}(\omega)\propto \omega^2D(\omega),
-\]$$
+> **Theoretical Design of Phonon Filters for Quantum Sensing and Qubits**
+> M. R. Krisshnamurthi, M. A. Hussien, S. Lubner, S. M. Griffin.
 
-resulting in a frequency-dependent mean free path,
+This repository computes the frequency-, angle-, and polarization-dependent
+phonon transmittance of a Si / SiGe / Al (or Nb) layer stack, demonstrating how
+a SiGe scattering layer acts as a sharp phonon filter that blocks pair-breaking
+athermal phonons while passing thermal phonons. Every Python-generated figure in
+the manuscript can be regenerated from the bundled inputs with one command.
 
-$$\[
-\Lambda(\omega)=v_g(\omega)\tau_{\mathrm{md}}(\omega).
-\]$$
+## The physics, in brief
 
-The scattering layer is then treated as a phonon radiative-transport problem—the phonon analogue of the radiative transfer equation—and solved using the discrete-ordinates package **PythonicDISORT** (D. J. X. Ho; `pip install PythonicDISORT`) to obtain the transmittance spectrum shown in Figs. 2, 3, 4, S6, S7, and S8.
+Two mechanisms are combined:
+
+1. **Acoustic Mismatch Model (AMM)** — phonons are treated as plane waves that
+   refract specularly at interfaces (Snell's law). The interface energy
+   transmission is set by the acoustic-impedance contrast,
+   `alpha = 1 - R` with `R = ((Z1 cos θ1 - Z2 cos θ2)/(Z1 cos θ1 + Z2 cos θ2))^2`
+   (`Z = ρc`). This gives the angular and polarization dependence (Figs. 5, 6, S1).
+
+2. **Tamura mass-difference scattering** — random mass substitution in the SiGe
+   alloy scatters phonons at a rate `∝ ω² D(ω)`, yielding a frequency-dependent
+   mean free path `Λ(ω)`. The scattering layer is then solved as a phonon
+   radiative-transport problem (the phonon analogue of the radiative transfer
+   equation) with the discrete-ordinates solver **PythonicDISORT** (D. J. X.
+   Ho; `pip install PythonicDISORT`) to obtain the transmittance spectrum
+   (Figs. 2, 3, 4, S6, S7, S8).
 
 The cumulative transmittance is the product of the AMM (angular) and
 scattering (spectral & angular) contributions.
@@ -57,7 +72,15 @@ sweep = transport.flux_albedo_sweep(mfp_tr, [0.001, 0.5, 0.99, 0.999999], L_um=1
 figures.figure4(nu_Hz / 1e9, sweep, [0.001, 0.5, 0.99, 0.999999])
 ```
 
-## The layout of this part
+## Paper figures
+
+`python make_paper_figures.py [OUTDIR]` regenerates every data figure in the manuscript (vector PDFs plus PNG previews, default `figures/paper/`): main-text Figs. 3, 4 and 5 (file stems `fig2_transmittance`, `fig3_sensitivity`, `fig4_transmittance_albedo`, the code's original numbering) and SI Figs. S5, S7 and S9.
+
+- DFT branch (Figs. 3-5, S9): `read_dos_average` divides each phase's per-unit-cell DOS by the atoms in its cell (`dataio.SIGE_DOS_FILES_AND_ATOMS`: 2 cubic, 4 hexagonal, 32 monoclinic) before averaging, so `V0*D` is the per-atom DOS of the Tamura rate. The script checks that each file integrates to 3 x its atom count before it runs. It also uses the three-phase-average SiGe sound velocities (`MATERIALS['SiGe_avg']`) in the Tamura mean free path and a 10 um SiGe layer for Figs. 3, 5 and S9.
+- BvK branch (Figs. S5, S7): `scattering.alloy_lifetime` counts the sine-branch DOS once per acoustic polarization and uses the volume per atom, the same per-atom normalization, which reproduces Klemens' long-wavelength limit `1/tau = V_atom g omega^4 / (4 pi v^3)`. `per_atom=False` in `mfp_vs_composition`, `alloy_mfp_min_composition` and `alloy_transmittance_database` reproduces figures made before this correction (2/3 of the rate for two-atom cells, 1/3 for one-atom cells).
+- The schematic insets of main-text Fig. 3 (layer stack, phonon direction, theta at the final interface) are added in the paper's PowerPoint figure deck on top of the data plot this script writes.
+
+## Repository layout
 
 ```
 phonon_filters/        importable package

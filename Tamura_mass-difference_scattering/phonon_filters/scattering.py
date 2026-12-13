@@ -1,3 +1,4 @@
+# pkg_id: 01M6MNTFNF7AVDC3TKTAV41NKW
 """
 Tamura mass-difference (alloy) phonon scattering.
 
@@ -69,7 +70,7 @@ def mass_difference_mfp_dft(
     freq_THz,
     dos_per_cell,
     m_Si: float = 28.08 * _AMU_KG,
-    m_Ge: float = 72.08 * _AMU_KG,
+    m_Ge: float = 72.63 * _AMU_KG,  # standard atomic weight of Ge
     V0: float = 48e-30,
     v_La: float = 6281.0,
     v_Ta: float = 2937.0,
@@ -122,15 +123,27 @@ def mass_difference_mfp_dft(
     return inv_tau, mfp
 
 
-def alloy_lifetime(omega, vs_a, vs_b, omega0_a, omega0_b, N_a, N_b, n_aly, x_a, m_a, x_b, m_b):
+def alloy_lifetime(omega, vs_a, vs_b, omega0_a, omega0_b, N_a, N_b, n_aly, x_a, m_a, x_b, m_b,
+                   atoms_a=None, atoms_b=None):
     """Tamura alloy-scattering lifetime on the analytic BvK branch (Eq. 4).
 
     Uses composition-averaged primitive-cell properties (mass, number density,
     sound velocity) to build an averaged BvK density of states D_bar(omega),
     then
 
-        1/tau = (pi/6) * V_bar * g * omega^n_aly * D_bar(omega),
-        V_bar = 1 / N_bar.
+        1/tau = (pi/6) * V_atom * g * omega^n_aly * 3 * D_bar(omega),
+        V_atom = 1 / (x_a * atoms_a * N_a + x_b * atoms_b * N_b).
+
+    Tamura's rate (PRB 27, 858 (1983), Eqs. 19-20) takes V0 = volume per ATOM and
+    D = density of states per unit volume summed over ALL branches, so that V0*D
+    integrates to 3 per atom, the same normalization as the DFT branch above.
+    ``dispersion.density_of_states`` is ONE sine branch (it integrates to N, one
+    mode per primitive cell), so the three acoustic branches of this isotropic
+    model give 3*D_bar. With n_aly = 2 this reproduces Klemens' long-wavelength
+    limit 1/tau = V_atom g omega^4 / (4 pi v^3) exactly. The former form,
+    (1/N_bar) * D_bar, gave atoms_per_cell/3 of that rate (2/3 for Si-Ge, 1/3 for
+    one-atom-per-cell metals); passing atoms_a = atoms_b = None keeps it, for
+    reproducing figures made before the 2026-11 correction.
 
     Parameters
     ----------
@@ -143,6 +156,9 @@ def alloy_lifetime(omega, vs_a, vs_b, omega0_a, omega0_b, N_a, N_b, n_aly, x_a, 
         cutoff is rebuilt from the averaged number density, matching the model).
     N_a, N_b : float
         Primitive-cell number densities (1/m^3).
+    atoms_a, atoms_b : int, optional
+        Atoms per primitive cell of each constituent. Given both, the rate uses
+        the per-atom Tamura normalization above; None keeps the pre-2026-11 form.
     n_aly : float
         Frequency exponent (fitted: 2.047 or 2.00 depending on the figure).
     x_a, m_a, x_b, m_b : float
@@ -162,10 +178,14 @@ def alloy_lifetime(omega, vs_a, vs_b, omega0_a, omega0_b, N_a, N_b, n_aly, x_a, 
 
     g = x_a * (1 - m_a / m_bar) ** 2 + x_b * (1 - m_b / m_bar) ** 2
 
-    V_bar = 1.0 / N_bar
     dos_bar = dispersion.density_of_states(omega, omega0_bar, N_bar)
 
-    inv_tau = np.pi / 6.0 * V_bar * g * np.power(omega, n_aly) * dos_bar
+    if atoms_a is None or atoms_b is None:
+        # pre-2026-11 form: volume per primitive cell, one branch
+        inv_tau = np.pi / 6.0 * (1.0 / N_bar) * g * np.power(omega, n_aly) * dos_bar
+    else:
+        V_atom = 1.0 / (x_a * atoms_a * N_a + x_b * atoms_b * N_b)
+        inv_tau = np.pi / 6.0 * V_atom * g * np.power(omega, n_aly) * 3.0 * dos_bar
     return 1.0 / inv_tau
 
 
@@ -178,7 +198,12 @@ def _element_bvk_params(element, elemental_data):
     return atomic_mass, v_s, N, k_0, omega_0
 
 
-def alloy_mfp_min_composition(element_a, element_b, elemental_data, n_aly=2.047):
+def _element_atoms_per_cell(element, elemental_data):
+    """Atoms per primitive cell for an element (column 4 of the property table)."""
+    return int(elemental_data[element][3])
+
+
+def alloy_mfp_min_composition(element_a, element_b, elemental_data, n_aly=2.047, per_atom=True):
     """Frequency-resolved alloy MFP at the composition that minimises it.
 
     The minimising composition is found at 100 GHz (the reference frequency in
@@ -209,6 +234,9 @@ def alloy_mfp_min_composition(element_a, element_b, elemental_data, n_aly=2.047)
     """
     m_a, vs_a, N_a, k0_a, w0_a = _element_bvk_params(element_a, elemental_data)
     m_b, vs_b, N_b, k0_b, w0_b = _element_bvk_params(element_b, elemental_data)
+    # per_atom=True: per-atom Tamura normalization (see alloy_lifetime); False reproduces pre-2026-11 figures
+    n_at = ((_element_atoms_per_cell(element_a, elemental_data),
+             _element_atoms_per_cell(element_b, elemental_data)) if per_atom else (None, None))
 
     # Frequency grid up to the lower of the two cutoffs (with a small margin so
     # the group velocity / DOS arcsin arguments stay < 1).
@@ -223,7 +251,7 @@ def alloy_mfp_min_composition(element_a, element_b, elemental_data, n_aly=2.047)
     if omega_100 < w0_a and omega_100 < w0_b:
         for j, x_a in enumerate(x_a_scan):
             tau_j = alloy_lifetime(omega_100, vs_a, vs_b, w0_a, w0_b, N_a, N_b,
-                                   n_aly, x_a, m_a, 1 - x_a, m_b)
+                                   n_aly, x_a, m_a, 1 - x_a, m_b, *n_at)
             vg_mix = (x_a * dispersion.group_velocity(omega_100, w0_a, k0_a)
                       + (1 - x_a) * dispersion.group_velocity(omega_100, w0_b, k0_b))
             mfp_100[j] = tau_j * vg_mix
@@ -233,7 +261,7 @@ def alloy_mfp_min_composition(element_a, element_b, elemental_data, n_aly=2.047)
     min_x_a = 1 - min_x_b
 
     tau = alloy_lifetime(omega, vs_a, vs_b, w0_a, w0_b, N_a, N_b,
-                         n_aly, min_x_a, m_a, min_x_b, m_b)
+                         n_aly, min_x_a, m_a, min_x_b, m_b, *n_at)
     v_w = (min_x_a * dispersion.group_velocity(omega, w0_a, k0_a)
            + min_x_b * dispersion.group_velocity(omega, w0_b, k0_b))
     mfp = tau * v_w
@@ -241,7 +269,7 @@ def alloy_mfp_min_composition(element_a, element_b, elemental_data, n_aly=2.047)
 
 
 def mfp_vs_composition(element_a, element_b, elemental_data,
-                       freqs_THz=(0.1, 0.7, 1.1), n_aly=2.047):
+                       freqs_THz=(0.087, 0.745, 1.39), n_aly=2.047, per_atom=True):
     """Alloy MFP versus composition at several fixed frequencies (Fig. S4).
 
     Parameters
@@ -266,6 +294,9 @@ def mfp_vs_composition(element_a, element_b, elemental_data,
     """
     m_a, vs_a, N_a, k0_a, w0_a = _element_bvk_params(element_a, elemental_data)
     m_b, vs_b, N_b, k0_b, w0_b = _element_bvk_params(element_b, elemental_data)
+    # per_atom=True: per-atom Tamura normalization (see alloy_lifetime); False reproduces pre-2026-11 figures
+    n_at = ((_element_atoms_per_cell(element_a, elemental_data),
+             _element_atoms_per_cell(element_b, elemental_data)) if per_atom else (None, None))
 
     x_a = np.linspace(0.01, 0.99, 1000)
     x_b = 1 - x_a
@@ -274,7 +305,7 @@ def mfp_vs_composition(element_a, element_b, elemental_data,
     for f_THz in freqs_THz:
         omega = f_THz * 1e12 * 2 * np.pi
         tau = alloy_lifetime(omega, vs_a, vs_b, w0_a, w0_b, N_a, N_b,
-                             n_aly, x_a, m_a, 1 - x_a, m_b)
+                             n_aly, x_a, m_a, 1 - x_a, m_b, *n_at)
         vg_mix = (x_a * dispersion.group_velocity(omega, w0_a, k0_a)
                   + (1 - x_a) * dispersion.group_velocity(omega, w0_b, k0_b))
         mfp_um.append(tau * vg_mix * 1e6)

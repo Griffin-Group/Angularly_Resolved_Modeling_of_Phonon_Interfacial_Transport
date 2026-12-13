@@ -6,18 +6,19 @@ Sensing and Qubits". Each function computes the figure data from the physics
 modules and renders the plot, returning the underlying arrays so results can be
 inspected or reused. Figures are written to ``outdir`` (default ``figures/``).
 
-Figure map
+Figure map (manuscript numbering; Figs. 1 and 2 are schematics)
 ----------
-    figure2  : Fig. 2a/2b  cumulative transmittance, Si/SiGe/Al (both directions)
-    figure3  : Fig. 3      transmittance sensitivity to model parameters
-    figure4  : Fig. 4      transmittance vs frequency for several albedos
-    figure5  : Fig. 5      single-interface transmission vs angle (4 panels)
-    figure6  : Fig. 6      single-interface transmission vs angle, Nb (2 panels)
-    figureS4 : Fig. S5     alloy MFP vs composition
-    figureS5 : Fig. S6     Debye specific-heat integrand + cumulative integral
-    figureS6 : Fig. S7     transmittance vs frequency for many alloys
-    figureS7 : Fig. S8     component fluxes vs optical depth
-    figureS8 : Fig. S9     reflectance vs frequency for several albedos
+    figure2  : Fig. 3a/3b  cumulative transmittance, Si/SiGe/Al (both directions)
+    figure3  : Fig. 4      transmittance sensitivity to model parameters
+    figure4  : Fig. 5      transmittance vs frequency for several albedos
+    figure5  : Fig. 6      single-interface transmission vs angle, Al/Nb/NbN (6 panels)
+    figureS1 : Fig. S1     single-interface transmission vs angle, Si <-> SiGe
+    figureS2 : Fig. S2     effective (angle-averaged) transmission, bar chart
+    figureS5 : Fig. S5     alloy MFP vs composition
+    figureS6 : Fig. S6     Debye specific-heat integrand + cumulative integral
+    figureS7 : Fig. S7     transmittance vs frequency for many alloys
+    figureS8 : Fig. S8     component fluxes vs optical depth
+    figureS9 : Fig. S9     reflectance vs frequency for several albedos
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ _OVERLAY_TEMPS = (0.05, 0.5, 5.0)
 # Aluminium pair-breaking gap frequency 2*Delta/h (GHz). Onset of the
 # harmful-quasiparticle band shaded in Fig. 2a; matches the "Al" reference line
 # in Fig. S6 and the manuscript Fig. 2a caption ("nu_p >= 2*Delta/h for Al").
-_AL_GAP_GHZ = 85.0
+_AL_GAP_GHZ = 87.0  # 2*Delta/h of Al; Carbotte, Rev. Mod. Phys. 62, 1027 (1990), Table IV
 
 
 def _outpath(outdir, name):
@@ -66,8 +67,8 @@ def _savefig(fig, outdir, stem):
     preserved-but-commented per Sean's directive: uncomment it to ALSO emit a
     300-dpi raster alongside the vector PDF.
     """
-    fig.savefig(_outpath(outdir, f"{stem}.{_FIG_EXT}"))
-    # fig.savefig(_outpath(outdir, f"{stem}.png"), dpi=300)  # raster PNG (uncomment to also emit)
+    fig.savefig(_outpath(outdir, f"{stem}.{_FIG_EXT}"), transparent = True)
+    #fig.savefig(_outpath(outdir, f"{stem}.png"), dpi=300)  # raster PNG (uncomment to also emit)
 
 
 # ======================================================================
@@ -349,7 +350,7 @@ def figureS9(nu_trunc_GHz, sweep, albedos, outdir=None, show=False):
     """Reflectance vs frequency for several single-scattering albedos (Fig. S8)."""
     _albedo_plot(nu_trunc_GHz, sweep, albedos, "reflectance",
                  r"Reflectance, $R_{mass-difference}$",
-                 "figS8_reflectance_albedo", outdir, show)
+                 "figS9_reflectance_albedo", outdir, show)
 
 
 # ======================================================================
@@ -359,8 +360,10 @@ def _interface_panel(ax, mat1, mat2, materials, title):
     mu = np.linspace(0.0, 1.0, 500)
     aL = amm.interface_power_transmission(materials[mat1], materials[mat2], "L", mu)
     aT = amm.interface_power_transmission(materials[mat1], materials[mat2], "T", mu)
-    ax.plot(mu, aT, color="tab:blue", linestyle="-", label="TA")
-    ax.plot(mu, aL, color="tab:orange", linestyle="--", label="LA")
+    # house style: LA solid black, TA dashed grey drawn on top (one encoding for
+    # polarization in every angular figure of the paper)
+    ax.plot(mu, aL, color="#000000", linestyle="-", lw=1.4, label="LA")
+    ax.plot(mu, aT, color="#7F7F7F", linestyle=(0, (3, 1.5)), lw=1.4, label="TA")
     ax.set_xlabel(r"$\cos\,\Theta$")
     ax.set_ylabel(r"$\alpha$")
     ax.set_xlim(0, 1)
@@ -395,9 +398,59 @@ def figure5(materials, outdir=None, show=False):
 
 
 # ======================================================================
+# Fig. S1 -- Si <-> SiGe single-interface transmission; Fig. S2 -- T_eff bars
+# ======================================================================
+def figureS1(materials, outdir=None, show=False):
+    """Single-interface transmission vs angle across Si/SiGe (Fig. S1)."""
+    panels = [("Si", "SiGe_avg", "(a) Si → SiGe"),
+              ("SiGe_avg", "Si", "(b) SiGe → Si")]
+    with rc_context(rc=_RC):
+        fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
+        for ax, (m1, m2, title) in zip(axes.flat, panels):
+            _interface_panel(ax, m1, m2, materials, title)
+        fig.tight_layout()
+        _savefig(fig, outdir, "figS1_interface_transmission_Si_SiGe")
+        plt.show() if show else plt.close(fig)
+
+
+def figureS2(materials, interfaces=None, outdir=None, show=False):
+    """Effective transmission T_eff per SiGe interface, LA vs TA (Fig. S2).
+
+    T_eff = 2 * integral_0^1 alpha(mu) mu dmu, the angle-averaged transmission
+    probability for an isotropically incident phonon.
+
+    Returns ``{label: {"LA": float, "TA": float}}``.
+    """
+    if interfaces is None:
+        interfaces = [("SiGe_avg", "Al", "SiGe → Al"),
+                      ("SiGe_avg", "Nb", "SiGe → Nb"),
+                      ("SiGe_avg", "NbN", "SiGe → NbN"),
+                      ("SiGe_avg", "Si", "SiGe → Si")]
+    result = {label: {"LA": amm.effective_transmission(materials[m1], materials[m2], "L"),
+                      "TA": amm.effective_transmission(materials[m1], materials[m2], "T")}
+              for m1, m2, label in interfaces}
+    with rc_context(rc=_RC):
+        fig, ax = plt.subplots(figsize=(8, 5))
+        labels = list(result)
+        x = np.arange(len(labels))
+        w = 0.38
+        ax.bar(x - w / 2, [result[k]["LA"] for k in labels], w, label="LA", color="#404040")
+        ax.bar(x + w / 2, [result[k]["TA"] for k in labels], w, label="TA", color="#A6A6A6")
+        ax.set_xticks(x)
+        ax.set_xticklabels(labels)
+        ax.set_ylabel(r"Effective transmission, $T_{\rm eff}$")
+        ax.set_ylim(0, 1.0)
+        ax.legend()
+        fig.tight_layout()
+        _savefig(fig, outdir, "figS2_effective_transmission")
+        plt.show() if show else plt.close(fig)
+    return result
+
+
+# ======================================================================
 # Fig. S5 -- alloy MFP vs composition
 # ======================================================================
-def figureS5(element_a, element_b, elemental_data, freqs_THz=(0.1, 0.7, 1.1),
+def figureS5(element_a, element_b, elemental_data, freqs_THz=(0.087, 0.745, 1.39),
              n_aly=2.047, outdir=None, show=False):
     """Composition-dependent alloy mean free path (Fig. S4)."""
     from .dataio import element_name_to_symbol
@@ -490,8 +543,8 @@ def figureS7(database, alloys, L_um_list, group_size=4, outdir=None, show=False)
             # NbN. The text labels are placed vertically at the top of each line
             # (data x, axes-fraction y via get_xaxis_transform) -- previously the
             # `txt` was computed but never rendered.
-            for nu_ref, txt in [(85, "Al"),
-                                (750, "Nb"), (1693, "NbN")]:
+            for nu_ref, txt in [(_AL_GAP_GHZ, "Al"),
+                                (745, "Nb"), (1390, "NbN")]:
                 ax.axvline(nu_ref, color="gray", linestyle="--", linewidth=1)
                 ax.text(nu_ref, 0.5, txt, transform=ax.get_xaxis_transform(),
                         rotation=90, va="top", ha="right", fontsize=8, color="black")
@@ -554,11 +607,80 @@ def figureS8(tau, fluxes, quantities=("F_u", "F_d", "F_s", "reflectance", "trans
                                   linestyle="-" if i == 0 else "--", label=rf"$\mu_0={mu0}$"))
         ax.legend(handles=handles, loc="upper left", fontsize=10)
         ax.set_ylim(1e-3, 10)
+        ax.set_ylim(1e-2, 10)
+        #ax.set_xlim(1e-2, 10)
         ax.set_xlabel(r"$\tau_p$")
         ax.set_ylabel(r"Component fluxes ($F_s, F_u, F_d$)")
-    #    ax.set_title("Different fluxes vs acoustic thickness\n"
-    #                 rf"($F_i=\pi$, g={g}, $\sigma_p$={ssa})")
+        #ax.set_title("Different fluxes vs acoustic thickness\n"
+        #             rf"($F_i=\pi$, g={g}, $\sigma_p$={ssa})")
         ax.grid()
         fig.tight_layout()
         _savefig(fig, outdir, "figS8_fluxes")
+        plt.show() if show else plt.close(fig)
+
+
+# ======================================================================
+# Fig. S6 -- transmittance vs frequency for many alloys
+# ======================================================================
+def figureS6_1(database, alloys, L_um_list, group_size=4, outdir=None, show=False):
+    """Transmittance spectra for a survey of solid-solution alloys (Fig. S6).
+
+    Parameters
+    ----------
+    database : dict
+        Output of ``transport.alloy_transmittance_database``.
+    alloys : sequence of str
+        Alloy names to plot (subset of database keys).
+    L_um_list : sequence of float
+        Thicknesses; each gets a distinct line style.
+    group_size : int
+        Alloys per subplot.
+    """
+    from .dataio import element_name_to_symbol
+    alloys = [a for a in alloys if a in database]
+    groups = [alloys[i:i + group_size] for i in range(0, len(alloys), group_size)]
+    nrows = int(np.ceil(len(groups) / 2))
+    linestyles = ["--", "-", ":", "-."]
+    colors = plt.cm.tab10.colors
+
+    with rc_context(rc={**_RC, "font.size": 14}):
+        fig, axes = plt.subplots(nrows, 1, figsize=(7, 6), sharey=True)
+        axes = np.atleast_1d(axes).flatten()
+        for gi, group in enumerate(groups):
+            ax = axes[gi]
+            for ci, alloy in enumerate(group):
+                a, b = alloy.split()
+                sym = (element_name_to_symbol(a) or a) + (element_name_to_symbol(b) or b)
+                color = colors[ci % len(colors)]
+                for li, L in enumerate(L_um_list):
+                    if L not in database[alloy]:
+                        continue
+                    d = database[alloy][L]
+                    ax.semilogx(d["nu"] / 1e9, d["transmittance"], color=color,
+                                linestyle=linestyles[li % len(linestyles)], lw=2)
+                ax.plot([], [], color=color, label=sym)
+            # Characteristic-frequency reference lines: the TA thermal cutoff at
+            # 50 mK and the pair-breaking gap frequencies 2*Delta/h for Al, Nb,
+            # NbN. The text labels are placed vertically at the top of each line
+            # (data x, axes-fraction y via get_xaxis_transform) -- previously the
+            # `txt` was computed but never rendered.
+            for nu_ref, txt in [(_AL_GAP_GHZ, "Al"),
+                                (745, "Nb"), (1390, "NbN")]:
+                ax.axvline(nu_ref, color="gray", linestyle="--", linewidth=1)
+                ax.text(nu_ref, 0.5, txt, transform=ax.get_xaxis_transform(),
+                        rotation=90, va="top", ha="right", fontsize=8, color="black")
+            ax.set_xlabel(r"$\nu_p$ (GHz)")
+            ax.set_ylabel(r"Transmittance, $\alpha_{mass-diff}$")
+            ax.grid(True, which="both", ls="--", alpha=0.5)
+            ax.set_xlim(50,None)
+            ax.legend(fontsize=9, loc="best")
+            
+        for j in range(len(groups), len(axes)):
+            axes[j].axis("off")
+        length_handles = [Line2D([0], [0], color="black", linestyle=ls, lw=2)
+                          for ls in linestyles[:len(L_um_list)]]
+        #fig.legend(length_handles, [rf"$L={L}\,\mu$m" for L in L_um_list],
+        #           loc="center", bbox_to_anchor = (0.55, 1), fontsize = 8, ncol=len(L_um_list), frameon=False)
+        fig.tight_layout()
+        _savefig(fig, outdir, "figS6_alloy_survey_1")
         plt.show() if show else plt.close(fig)
